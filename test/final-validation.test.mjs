@@ -2042,13 +2042,20 @@ test("the guard finds placeholders in non-enumerable key names", () => {
 
 test("provider credential fields in options are preserved while other secrets redact", () => {
   const options = {
-    apiKey: "sk-fixtureT3BlbkFJfixture",
+    apiKey: "sk-" + "x".repeat(20) + "T3BlbkFJ" + "y".repeat(20),
     temperature: 0.5,
     note: GITHUB,
   }
   assert.doesNotThrow(() => scrub({ messages: [], options }))
-  assert.equal(options.apiKey, "sk-fixtureT3BlbkFJfixture", "provider auth must keep working")
+  assert.equal(options.apiKey, "sk-" + "x".repeat(20) + "T3BlbkFJ" + "y".repeat(20), "provider auth must keep working")
   assert.equal(options.note, "[SECRET:" + "github-token]")
+})
+
+test("an extra plain-object credential is redacted, not exempted", () => {
+  const event = { messages: [], extra: { apiKey: "sk-" + "x".repeat(20) + "T3BlbkFJ" + "y".repeat(20) } }
+  assert.doesNotThrow(() => scrub(event))
+  assert.notEqual(event.extra.apiKey, "sk-" + "x".repeat(20) + "T3BlbkFJ" + "y".repeat(20))
+  assert.ok(event.extra.apiKey.startsWith("[SECRET:"))
 })
 
 test("extra event fields are scrubbed too", () => {

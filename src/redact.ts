@@ -1136,6 +1136,7 @@ export const redact = (v: unknown, hits: Hits, context: RedactContext = {}, skip
       media: context.media || (mediaPart && (key === "data" || key === "uri" || key === "media" || key === "url")),
       personal: context.personal && !(context.message && key === "metadata"),
       message: false,
+      preserveAuth: context.preserveAuth,
     }
     const raw = hasValue ? getOwnPropertyDescriptor(d, "value")?.value : (() => {
       assertNoProxyPrototype(getter as () => unknown)
@@ -1439,6 +1440,7 @@ const verifyCommitted = (
       media: context.media || (mediaPart && (key === "data" || key === "uri" || key === "media" || key === "url")),
       personal: context.personal && !(context.message && key === "metadata"),
       message: false,
+      preserveAuth: context.preserveAuth,
     }
     verifyCommitted(d.value, childContext, false, hits, allowedSerializers)
   }
@@ -1881,7 +1883,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       validateContainer(options)
       const originalOptionsSerializer = serializerFor(options)
       const hasToJSON = originalOptionsSerializer !== undefined
-      const serialized = hasToJSON ? redact(options, new MapCtor(), { personal: personalIdentifiers }, false, finalStates, options, emittedKeys) : undefined
+      const serialized = hasToJSON ? redact(options, new MapCtor(), { personal: personalIdentifiers, preserveAuth }, false, finalStates, options, emittedKeys) : undefined
       const out = redact(options, hits, { personal: personalIdentifiers, preserveAuth }, true, finalStates, options, emittedKeys)
       if (out !== options) {
         if (!isRecord(out)) throw new ErrorCtor("redact-secrets: options must remain an object")
@@ -1944,7 +1946,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
         mapSet(extraFinalValues, key, getOwnPropertyDescriptor(event, key)?.value)
       } else if (isRecord(value)) {
         appendItem(extraObjectFields, [key, value])
-        processOptionsRoot(value, true)
+        processOptionsRoot(value, false)
         mapSet(extraFinalValues, key, getOwnPropertyDescriptor(event, key)?.value)
       } else {
         // Non-plain objects are replaced by their redacted copy, never left
