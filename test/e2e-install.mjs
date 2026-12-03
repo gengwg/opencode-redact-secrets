@@ -363,6 +363,9 @@ try {
   await runCase(false, false, true)
   await runCase(false, false, false, true)
   console.log(`E2E PASS: packed install, registration, default-OFF control, enabled redaction, invalid-option refusal, real tool-call guard refusal, and log privacy (${scratch})`)
+  // Exit explicitly: any lingering CLI/server child would otherwise keep the
+  // Node process alive after PASS (observed hanging a CI job for ~1 hour).
+  process.exit(0)
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error))
   process.exitCode = 1
