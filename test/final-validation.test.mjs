@@ -2064,3 +2064,57 @@ test("a compaction event without messages still scrubs other fields", () => {
   assert.doesNotThrow(() => scrub(event, "compaction"))
   assert.equal(event.prompt, "[SECRET:" + "github-token]")
 })
+
+test("a class instance extra field is replaced by its redacted copy", () => {
+  class SecretHolder {
+    constructor() { this.token = GITHUB }
+  }
+  const event = { messages: [], extra: new SecretHolder() }
+  assert.doesNotThrow(() => scrub(event))
+  assert.equal(event.extra.token, "[SECRET:" + "github-token]")
+})
+
+test("an accessor extra field fails closed", () => {
+  const event = { messages: [] }
+  Object.defineProperty(event, "extra", { get: () => GITHUB, enumerable: true, configurable: true })
+  assert.throws(() => scrub(event), /redact-secrets: redaction failed/)
+})
+
+test("an inherited extra field fails closed", () => {
+  const event = Object.create({ extra: GITHUB })
+  event.messages = []
+  assert.throws(() => scrub(event), /redact-secrets: redaction failed/)
+})
+
+test("a non-enumerable extra field is scrubbed too", () => {
+  const event = { messages: [] }
+  Object.defineProperty(event, "extra", { value: GITHUB, enumerable: false, configurable: true })
+  assert.doesNotThrow(() => scrub(event))
+  assert.equal(event.extra, "[SECRET:" + "github-token]")
+})
+
+test("a later toJSON cannot write a raw value back to an extra string field", () => {
+  const event = { messages: [], extra: GITHUB, other: { toJSON() {
+    event.extra = GITHUB
+    return {}
+  } } }
+  assert.throws(() => scrub(event), /redact-secrets: redaction failed/)
+})
+
+test("a toJSON adding a new event field fails closed", () => {
+  const event = { messages: [] }
+  event.options = { toJSON() {
+    event.added = GITHUB
+    return { temperature: 1 }
+  } }
+  assert.throws(() => scrub(event), /redact-secrets: redaction failed/)
+})
+
+test("a toJSON swapping the event prototype fails closed", () => {
+  const event = { messages: [] }
+  event.options = { toJSON() {
+    Object.setPrototypeOf(event, { injected: true })
+    return { temperature: 1 }
+  } }
+  assert.throws(() => scrub(event), /redact-secrets: redaction failed/)
+})

@@ -1591,6 +1591,17 @@ export const log = (entry: Record<string, unknown>) => {
   }
 }
 
+const assertNoInheritedFields = (event: ContextEvent) => {
+  for (let prototype = getPrototypeOf(event); prototype; prototype = getPrototypeOf(prototype)) {
+    const keys = ownKeys(prototype)
+    for (let keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+      const key = keys[keyIndex]
+      if (typeof key !== "string" || hasOwn(event, key)) continue
+      const descriptor = getOwnPropertyDescriptor(prototype, key)
+      if (descriptor && descriptor.enumerable) throw new ErrorCtor("redact-secrets: inherited event field")
+    }
+  }
+}
 const shapeWarned = new SetCtor<string>()
 const contextShapeErrors = new WeakSetCtor<object>()
 
@@ -1602,6 +1613,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
   try {
     assertNoProxyPrototype(event)
     if (isProxy(event)) throw new ErrorCtor("redact-secrets: proxy event")
+    assertNoInheritedFields(event)
     assertNativePrototypesIntact()
     const readField = (key: keyof ContextEvent): unknown => {
       const descriptor = getOwnPropertyDescriptor(event, key)
@@ -1643,6 +1655,8 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
     if (options !== undefined && !isRecord(options)) {
       throw new ErrorCtor("redact-secrets: options must be an object")
     }
+    const expectedEventKeys = setFrom(ownKeys(event))
+    const originalEventPrototype = getPrototypeOf(event)
     const hits: Hits = new MapCtor()
     const finalStates: FinalState[] = []
     const emittedKeys = new MapCtor<object, Set<PropertyKey>>()
@@ -1883,14 +1897,21 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
     }
     if (options !== undefined) processOptionsRoot(options, true)
     // Every other own event field is covered too: an extra field on a hook
-    // event must not reach the model unredacted.
+    // event must not reach the model unredacted. Accessor and inherited fields
+    // fail closed like the known fields, and every field's final value is
+    // re-checked so a later toJSON cannot write a raw value back.
     const extraObjectFields: [PropertyKey, unknown][] = []
+    const extraFinalValues = new MapCtor<PropertyKey, unknown>()
     const eventKeys = ownKeys(event)
     for (let keyIndex = 0; keyIndex < eventKeys.length; keyIndex++) {
       const key = eventKeys[keyIndex]
       if (key === "messages" || key === "system" || key === "tools" || key === "options" || key === "sessionID") continue
       const descriptor = getOwnPropertyDescriptor(event, key)
-      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) continue
+      if (!descriptor) {
+        if (key in event) throw new ErrorCtor("redact-secrets: inherited event field")
+        continue
+      }
+      if (!("value" in descriptor)) throw new ErrorCtor("redact-secrets: event field accessor")
       const value = descriptor.value
       if (value === null || typeof value !== "object") {
         if (typeof value === "string") {
@@ -1898,13 +1919,29 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
           if (out !== value) {
             defineProperty(event, key, { value: out, writable: descriptor.writable ?? true, enumerable: descriptor.enumerable, configurable: descriptor.configurable ?? true })
           }
+          mapSet(extraFinalValues, key, out)
+          appendItem(verifyTargets, { value: out, context: { personal: personalIdentifiers } })
+        } else {
+          mapSet(extraFinalValues, key, value)
         }
         continue
       }
-      appendItem(extraObjectFields, [key, value])
-      if (isArray(value)) processArrayRoot(value, false)
-      else if (isRecord(value)) processOptionsRoot(value, false)
-      else redact(value, hits, { personal: personalIdentifiers }, false, finalStates, value, emittedKeys)
+      if (isArray(value)) {
+        appendItem(extraObjectFields, [key, value])
+        processArrayRoot(value, false)
+        mapSet(extraFinalValues, key, getOwnPropertyDescriptor(event, key)?.value)
+      } else if (isRecord(value)) {
+        appendItem(extraObjectFields, [key, value])
+        processOptionsRoot(value, false)
+        mapSet(extraFinalValues, key, getOwnPropertyDescriptor(event, key)?.value)
+      } else {
+        // Non-plain objects are replaced by their redacted copy, never left
+        // on the event with the original secret in place.
+        const out = redact(value, hits, { personal: personalIdentifiers }, false, finalStates, value, emittedKeys)
+        defineProperty(event, key, { value: out, writable: descriptor.writable ?? true, enumerable: descriptor.enumerable, configurable: descriptor.configurable ?? true })
+        mapSet(extraFinalValues, key, out)
+        appendItem(verifyTargets, { value: out, context: { personal: personalIdentifiers } })
+      }
     }
     const fieldChecks: (readonly [PropertyKey, unknown])[] = [["messages", messages], ["system", system], ["tools", tools], ["options", options], ["sessionID", sessionID]]
     for (let extraIndex = 0; extraIndex < extraObjectFields.length; extraIndex++) {
@@ -1998,6 +2035,21 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       const initial = fieldCheck[1]
       const descriptor = getOwnPropertyDescriptor(event, key)
       if ((descriptor && !("value" in descriptor)) || descriptor?.value !== initial) {
+        throw new ErrorCtor("redact-secrets: event field changed during scrub")
+      }
+    }
+    assertExactKeys(event, expectedEventKeys)
+    assertNoInheritedFields(event)
+    if (getPrototypeOf(event) !== originalEventPrototype) {
+      throw new ErrorCtor("redact-secrets: prototype changed during scrub")
+    }
+    const finalValueEntries = mapEntries(extraFinalValues)
+    for (let valueIndex = 0; valueIndex < finalValueEntries.length; valueIndex++) {
+      const entry = finalValueEntries[valueIndex]
+      const key = entry[0]
+      const finalValue = entry[1]
+      const descriptor = getOwnPropertyDescriptor(event, key)
+      if (!descriptor || !("value" in descriptor) || !objectIs(descriptor.value, finalValue)) {
         throw new ErrorCtor("redact-secrets: event field changed during scrub")
       }
     }
