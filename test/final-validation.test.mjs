@@ -2118,3 +2118,29 @@ test("a toJSON swapping the event prototype fails closed", () => {
   } }
   assert.throws(() => scrub(event), /redact-secrets: redaction failed/)
 })
+
+test("an event-level toJSON fails closed", () => {
+  const event = { messages: [], toJSON() { return { messages: [] } } }
+  assert.throws(() => scrub(event), /redact-secrets: redaction failed/)
+})
+
+test("an extra function field with toJSON fails closed", () => {
+  const fn = () => "x"
+  fn.toJSON = () => GITHUB
+  assert.throws(() => scrub({ messages: [], extra: fn }), /redact-secrets: redaction failed/)
+})
+
+test("a bigint extra field fails closed", () => {
+  assert.throws(() => scrub({ messages: [], extra: 1n }), /redact-secrets: redaction failed/)
+})
+
+test("a non-string sessionID fails closed", () => {
+  assert.throws(() => scrub({ messages: [], sessionID: 42 }), /redact-secrets: redaction failed/)
+})
+
+test("a frozen options object with toJSON fails closed", () => {
+  const options = { temperature: 0.5 }
+  Object.defineProperty(options, "toJSON", { value: () => ({ temperature: 0.5 }), enumerable: false, configurable: true })
+  Object.freeze(options)
+  assert.throws(() => scrub({ messages: [], options }), /redact-secrets: redaction failed/)
+})

@@ -1,7 +1,6 @@
 import {
   getPrototypeOf,
   getOwnPropertyDescriptor,
-  hasOwn,
   ownKeys,
   reflectApply,
   isArray,

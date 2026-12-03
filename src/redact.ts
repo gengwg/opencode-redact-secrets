@@ -1614,6 +1614,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
     assertNoProxyPrototype(event)
     if (isProxy(event)) throw new ErrorCtor("redact-secrets: proxy event")
     assertNoInheritedFields(event)
+    if (serializerFor(event) !== undefined) throw new ErrorCtor("redact-secrets: event serializer unsupported")
     assertNativePrototypesIntact()
     const readField = (key: keyof ContextEvent): unknown => {
       const descriptor = getOwnPropertyDescriptor(event, key)
@@ -1632,6 +1633,9 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
     const tools = readField("tools")
     const options = readField("options")
     const sessionID = readField("sessionID")
+    if (sessionID !== undefined && typeof sessionID !== "string") {
+      throw new ErrorCtor("redact-secrets: sessionID must be a string")
+    }
     if (messages !== undefined && !isArray(messages)) {
       throw new ErrorCtor("redact-secrets: messages must be an array")
     }
@@ -1913,7 +1917,15 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       }
       if (!("value" in descriptor)) throw new ErrorCtor("redact-secrets: event field accessor")
       const value = descriptor.value
+      if (typeof value === "bigint") throw new ErrorCtor("redact-secrets: cannot safely redact a non-plain object")
       if (value === null || typeof value !== "object") {
+        if (typeof value === "function") {
+          const out = redact(value, hits, { personal: personalIdentifiers }, false, finalStates, value, emittedKeys)
+          if (out !== value) defineProperty(event, key, { value: out, writable: descriptor.writable ?? true, enumerable: descriptor.enumerable, configurable: descriptor.configurable ?? true })
+          mapSet(extraFinalValues, key, out)
+          appendItem(verifyTargets, { value: out, context: { personal: personalIdentifiers } })
+          continue
+        }
         if (typeof value === "string") {
           const out = redact(value, hits, { personal: personalIdentifiers }, false, finalStates, value, emittedKeys)
           if (out !== value) {
@@ -1932,7 +1944,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
         mapSet(extraFinalValues, key, getOwnPropertyDescriptor(event, key)?.value)
       } else if (isRecord(value)) {
         appendItem(extraObjectFields, [key, value])
-        processOptionsRoot(value, false)
+        processOptionsRoot(value, true)
         mapSet(extraFinalValues, key, getOwnPropertyDescriptor(event, key)?.value)
       } else {
         // Non-plain objects are replaced by their redacted copy, never left
