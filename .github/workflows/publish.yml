@@ -22,4 +22,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
-      - run: pnpm publish --provenance
+      - run: npm publish --provenance
+        env:
+          NPM_CONFIG_PROVENANCE: true
