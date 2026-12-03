@@ -369,4 +369,6 @@ try {
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error))
   process.exitCode = 1
+  // A failing run must not hang CI on a lingering child either.
+  process.exit(1)
 }
