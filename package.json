@@ -1,0 +1,42 @@
+{
+  "name": "@gengwg/opencode-redact-secrets",
+  "version": "0.1.0",
+  "description": "Redact secrets and optional agent-message personal identifiers before OpenCode model dispatch",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gengwg/opencode-redact-secrets.git"
+  },
+  "homepage": "https://github.com/gengwg/opencode-redact-secrets#readme",
+  "bugs": "https://github.com/gengwg/opencode-redact-secrets/issues",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/redact-secrets.test.mjs test/strict-mode.test.mjs test/strict-additional.test.mjs test/personal-identifiers.test.mjs test/public-claims.test.mjs test/final-sanitizers.test.mjs test/final-serialization.test.mjs test/media-and-descriptors.test.mjs test/final-boundaries.test.mjs test/root-validation.test.mjs test/final-validation.test.mjs",
+    "test:e2e": "node test/e2e-install.mjs",
+    "pack:check": "pnpm pack --dry-run",
+    "prepublishOnly": "pnpm test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "opencode",
+    "plugin",
+    "redaction",
+    "privacy",
+    "secrets"
+  ]
+}

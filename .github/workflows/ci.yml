@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # Shared by the dlx warm-up and every E2E case so the CLI downloads once.
+      PNPM_HOME: /tmp/e2e-pnpm-home
+      XDG_CACHE_HOME: /tmp/e2e-cache
+      E2E_SHARED_CACHE: /tmp/e2e-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.33.0
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm pack --dry-run
+      - run: node test/public-claims.test.mjs
+      # Warm the dlx cache so the first E2E case does not download ~250 MB
+      # while the harness waits for the server.
+      - run: pnpm dlx --package=@opencode/cli@2.3.0 --allow-build=@opencode/cli opencode --version
+      - run: node test/e2e-install.mjs
+        env:
+          # @opencode/cli's postinstall links the platform binary; pnpm v10
+          # blocks dependency build scripts unless explicitly allowed. The
+          # --package form avoids the two-bin ambiguity of the bare spec.
+          OPENCODE_COMMAND: pnpm dlx --package=@opencode/cli@2.3.0 --allow-build=@opencode/cli opencode
