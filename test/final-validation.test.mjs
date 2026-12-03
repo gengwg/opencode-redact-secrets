@@ -2050,3 +2050,17 @@ test("provider credential fields in options are preserved while other secrets re
   assert.equal(options.apiKey, "sk-fixtureT3BlbkFJfixture", "provider auth must keep working")
   assert.equal(options.note, "[SECRET:" + "github-token]")
 })
+
+test("extra event fields are scrubbed too", () => {
+  const event = { messages: [], extra: GITHUB, nested: { token: GITHUB }, list: [GITHUB] }
+  assert.doesNotThrow(() => scrub(event))
+  assert.equal(event.extra, "[SECRET:" + "github-token]")
+  assert.equal(event.nested.token, "[SECRET:" + "github-token]")
+  assert.equal(event.list[0], "[SECRET:" + "github-token]")
+})
+
+test("a compaction event without messages still scrubs other fields", () => {
+  const event = { prompt: GITHUB }
+  assert.doesNotThrow(() => scrub(event, "compaction"))
+  assert.equal(event.prompt, "[SECRET:" + "github-token]")
+})

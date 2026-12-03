@@ -1704,12 +1704,8 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
         })
       }
     }
-    const __items31 = ["messages", "system"] as const
-    for (let __i31 = 0; __i31 < __items31.length; __i31++) {
-      const field = __items31[__i31]
-      const arr = field === "messages" ? messages : system
-      if (!isArray(arr)) continue
-      const context: RedactContext = { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: field === "messages" }
+    const processArrayRoot = (arr: unknown[], messageContext: boolean) => {
+      const context: RedactContext = { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: messageContext }
       const root = arr as unknown[] & { toJSON?: () => unknown }
       const expectedKeys = setFrom(ownKeys(root))
       validateContainer(root)
@@ -1729,8 +1725,15 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       }
       if (hasToJSON) replaceToJSON(root, serialized, finalStates, root, statesFor)
       trackFinal(root, hasToJSON, originalSerializer, root, hasToJSON ? { value: serialized } : undefined, ARRAY_PROTOTYPE)
-      appendItem(verifyTargets, { value: root, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: field === "messages" } })
+      appendItem(verifyTargets, { value: root, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: messageContext } })
       if (hasToJSON) appendItem(verifyTargets, { value: serialized, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false } })
+    }
+    const rootFields = ["messages", "system"] as const
+    for (let fieldIndex = 0; fieldIndex < rootFields.length; fieldIndex++) {
+      const field = rootFields[fieldIndex]
+      const arr = field === "messages" ? messages : system
+      if (!isArray(arr)) continue
+      processArrayRoot(arr, field === "messages")
     }
     if (tools !== undefined) {
       if (!isRecord(tools)) throw new ErrorCtor("redact-secrets: tools must be an object")
@@ -1853,7 +1856,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       appendItem(verifyTargets, { value: tools, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false }, verbatimKeys: true })
       if (hasToJSON) appendItem(verifyTargets, { value: serialized, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false } })
     }
-    if (options !== undefined) {
+    const processOptionsRoot = (options: Record<string, unknown>, preserveAuth: boolean) => {
       if (!isRecord(options)) throw new ErrorCtor("redact-secrets: options must be an object")
       const expectedKeys = setFrom(ownKeys(options))
       const optionsPrototype = getPrototypeOf(options)
@@ -1861,7 +1864,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       const originalOptionsSerializer = serializerFor(options)
       const hasToJSON = originalOptionsSerializer !== undefined
       const serialized = hasToJSON ? redact(options, new MapCtor(), { personal: personalIdentifiers }, false, finalStates, options, emittedKeys) : undefined
-      const out = redact(options, hits, { personal: personalIdentifiers, preserveAuth: true }, true, finalStates, options, emittedKeys)
+      const out = redact(options, hits, { personal: personalIdentifiers, preserveAuth }, true, finalStates, options, emittedKeys)
       if (out !== options) {
         if (!isRecord(out)) throw new ErrorCtor("redact-secrets: options must remain an object")
         syncRecord(options, out)
@@ -1875,10 +1878,38 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       if (hasToJSON && serializerFor(options) !== originalOptionsSerializer) throw new ErrorCtor("redact-secrets: options serializer changed")
       if (hasToJSON) replaceToJSON(options, serialized, finalStates, options, statesFor)
       trackFinal(options, hasToJSON, originalOptionsSerializer, options, hasToJSON ? { value: serialized } : undefined, optionsPrototype)
-      appendItem(verifyTargets, { value: options, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false, preserveAuth: true } })
+      appendItem(verifyTargets, { value: options, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false, preserveAuth } })
       if (hasToJSON) appendItem(verifyTargets, { value: serialized, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false } })
     }
-    const fieldChecks = [["messages", messages], ["system", system], ["tools", tools], ["options", options], ["sessionID", sessionID]] as const
+    if (options !== undefined) processOptionsRoot(options, true)
+    // Every other own event field is covered too: an extra field on a hook
+    // event must not reach the model unredacted.
+    const extraObjectFields: [PropertyKey, unknown][] = []
+    const eventKeys = ownKeys(event)
+    for (let keyIndex = 0; keyIndex < eventKeys.length; keyIndex++) {
+      const key = eventKeys[keyIndex]
+      if (key === "messages" || key === "system" || key === "tools" || key === "options" || key === "sessionID") continue
+      const descriptor = getOwnPropertyDescriptor(event, key)
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) continue
+      const value = descriptor.value
+      if (value === null || typeof value !== "object") {
+        if (typeof value === "string") {
+          const out = redact(value, hits, { personal: personalIdentifiers }, false, finalStates, value, emittedKeys)
+          if (out !== value) {
+            defineProperty(event, key, { value: out, writable: descriptor.writable ?? true, enumerable: descriptor.enumerable, configurable: descriptor.configurable ?? true })
+          }
+        }
+        continue
+      }
+      appendItem(extraObjectFields, [key, value])
+      if (isArray(value)) processArrayRoot(value, false)
+      else if (isRecord(value)) processOptionsRoot(value, false)
+      else redact(value, hits, { personal: personalIdentifiers }, false, finalStates, value, emittedKeys)
+    }
+    const fieldChecks: (readonly [PropertyKey, unknown])[] = [["messages", messages], ["system", system], ["tools", tools], ["options", options], ["sessionID", sessionID]]
+    for (let extraIndex = 0; extraIndex < extraObjectFields.length; extraIndex++) {
+      appendItem(fieldChecks, extraObjectFields[extraIndex])
+    }
     for (let fieldIndex = 0; fieldIndex < fieldChecks.length; fieldIndex++) {
       const fieldCheck = fieldChecks[fieldIndex]
       const key = fieldCheck[0]
