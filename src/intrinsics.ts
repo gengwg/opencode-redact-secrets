@@ -107,7 +107,6 @@ export const STRING_SLICE = String.prototype.slice
 export const STRING_CHAR_CODE_AT = String.prototype.charCodeAt
 export const STRING_LAST_INDEX_OF = String.prototype.lastIndexOf
 export const STRING_TO_UPPER_CASE = String.prototype.toUpperCase
-export const REGEXP_TEST = RegExp.prototype.test
 export const REGEXP_EXEC = RegExp.prototype.exec
 export const MAP_GET = Map.prototype.get
 export const MAP_SET = Map.prototype.set

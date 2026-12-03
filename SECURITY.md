@@ -14,7 +14,9 @@ Do not include real secrets, credentials, personal information, customer data, p
 
 ## Response limitations
 
-This plugin redacts model inputs before dispatch. It does not redact assistant output, stored transcripts, canonical user messages, or arbitrary PII. The optional personal profile covers only session IDs, absolute home paths, and email addresses in individual strings carrying the `[agent message` marker across messages, system instructions, tool definitions, and request options. Direct message metadata is preserved.
+This plugin redacts model inputs before dispatch, at its session-hook point. Content added after that point — by other plugins' `context` hooks or by OpenCode's later `model.request` stage (headers, raw body/query overlays) — is outside its coverage; load it last. It does not redact assistant output, stored transcripts, canonical user messages, or arbitrary PII. The optional personal profile covers only session IDs, absolute home paths, and email addresses in individual strings carrying the `[agent message` marker across messages, system instructions, tool definitions, and request options. Direct message metadata is preserved.
+
+Own enumerable getters on payload objects are invoked once and the resulting graph is revalidated; accessor-installed changes after validation fail closed. Provider credential fields in `options` (the `apiKey`/`authorization` family) are preserved verbatim because they authenticate the provider rather than form part of the model's content.
 
 Unexpected `context` shapes and redaction errors fail closed. A failure can therefore prevent a model request from proceeding, which is intentional privacy behavior rather than an availability guarantee.
 

@@ -2039,3 +2039,14 @@ test("the guard finds placeholders in non-enumerable key names", () => {
   Object.defineProperty(input, label, { value: 1, enumerable: false, configurable: true })
   assert.throws(() => guard({ tool: "write", input }), /contains \[SECRET:/)
 })
+
+test("provider credential fields in options are preserved while other secrets redact", () => {
+  const options = {
+    apiKey: "sk-fixtureT3BlbkFJfixture",
+    temperature: 0.5,
+    note: GITHUB,
+  }
+  assert.doesNotThrow(() => scrub({ messages: [], options }))
+  assert.equal(options.apiKey, "sk-fixtureT3BlbkFJfixture", "provider auth must keep working")
+  assert.equal(options.note, "[SECRET:" + "github-token]")
+})

@@ -2,7 +2,7 @@
 
 A dependency-free OpenCode 2.x plugin that redacts secret-shaped strings before model dispatch. An optional profile also redacts structural personal identifiers from other agents' messages.
 
-**Scope:** model inputs only. This plugin does **not** redact assistant output, does not modify stored transcripts, and does not detect arbitrary PII. The separate upstream output-hook request is [anomalyco/opencode#53019](https://github.com/anomalyco/opencode/issues/53019).
+**Scope:** model inputs only, at this plugin's session-hook point. Content added **after** that point — by other plugins' `context` hooks or by OpenCode's later `model.request` stage (headers, raw body/query overlays) — is outside this plugin's coverage. Load this plugin **last** so its scrub sees the final context. This plugin does **not** redact assistant output, does not modify stored transcripts, and does not detect arbitrary PII. The separate upstream output-hook request is [anomalyco/opencode#53019](https://github.com/anomalyco/opencode/issues/53019).
 
 ## Requirements
 
@@ -39,6 +39,16 @@ opencode plugin list
 ## Default behavior: secret redaction
 
 The default profile recursively redacts messages, system instructions, tool definitions, and request options before `context`, `compaction`, `generate`, and `title` requests. Tool names are preserved verbatim while their definitions are scrubbed. It preserves stored messages, provider/reasoning opaque fields, and media bytes. Existing tool and object identities are preserved where OpenCode requires them. Base64 payloads are not decoded or recursively scanned, and binary attachment bytes are not inspected. Binaries over 64 KiB are cloned into clean, non-extensible byte copies that preserve the JSON shape of the native view used at scrub time, so custom properties and later metadata or serializers cannot survive, while custom `length`, range, symbol, and `toJSON` descriptors are rejected. SharedArrayBuffer values are rejected rather than cloned. Ordinary named extra data and accessor properties on large typed arrays are discarded without invocation. Data-URL headers are redacted separately from payload bytes. Valid data-URL media is preserved in any string field, while data URLs, opaque fields, or media with a recognized prepended or appended secret fail closed instead of being rewritten. Nested `toJSON` values are replaced by their scrubbed serialized form. The secret profile also recognizes the SSN-shaped `ddd-dd-dddd` pattern as a sensitive identifier.
+
+Provider credential fields in `options` — `apiKey`, `api_key`, `apikey`, `api-key`, `authorization`, `Authorization`, `x-api-key`, `X-Api-Key`, `x-goog-api-key`, `X-Goog-Api-Key`, `openaiApiKey`, `anthropicApiKey` — are preserved verbatim, because they authenticate the provider rather than form part of the model's content. Redacting them would break provider auth.
+
+### Which secrets are covered
+
+Covered classes: private-key blocks, JWTs, AWS access key IDs (`AKIA`/`ASIA`/`ABIA`/`ACCA`/`A3T`), GitHub fine-grained PATs and `gh[pousr]_` tokens, GitLab `glpat-` tokens, Anthropic API/OAuth keys, OpenRouter keys, OpenAI keys, Google API keys and OAuth client secrets, Stripe secret keys, Slack webhook URLs and tokens, npm tokens, SendGrid keys, Hugging Face tokens, Databricks tokens, Atlassian tokens, Doppler tokens, Linear keys, Shopify tokens, Telegram bot tokens, age secret keys, Bitcoin extended private keys and WIF, Ethereum private keys, PyPI upload tokens, DigitalOcean tokens, and the SSN-shaped `ddd-dd-dddd` pattern.
+
+Named gaps, by design: AWS **secret access key values** (the `AKIA` access key ID is covered, but the 40-character secret value has no distinctive pattern), connection strings with embedded passwords (for example `postgres://user:pass@host`), generic `Bearer` tokens, and `password=` assignments. These are not distinctive enough to detect without unacceptable false positives. If you need them covered, add a provider-specific gateway rule rather than relying on this plugin.
+
+An unterminated private-key `END` line with no `BEGIN` redacts everything in the string up to that line (deliberate over-redaction for a truncated key block).
 
 If the model sees a placeholder, any tool call containing it is refused. This prevents a placeholder from being written over, or sent in place of, a real value the model never saw.
 

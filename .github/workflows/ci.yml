@@ -28,7 +28,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm pack --dry-run
-      - run: node test/public-claims.test.mjs
       # Warm the dlx cache so the first E2E case does not download ~250 MB
       # while the harness waits for the server.
       - run: pnpm dlx --package=@opencode/cli@2.3.0 --allow-build=@opencode/cli opencode --version

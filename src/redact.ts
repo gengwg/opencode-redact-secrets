@@ -60,7 +60,6 @@ import {
   STRING_CHAR_CODE_AT,
   STRING_LAST_INDEX_OF,
   STRING_TO_UPPER_CASE,
-  REGEXP_TEST,
   REGEXP_EXEC,
   MAP_GET,
   MAP_SET,
@@ -353,6 +352,10 @@ const OPAQUE_FIELDS = setFrom([
   "redacted_data",
 ])
 const MEDIA_TYPES = setFrom(["file", "image", "media"])
+const PROVIDER_CREDENTIAL_FIELDS = setFrom([
+  "apiKey", "api_key", "apikey", "api-key", "authorization", "Authorization",
+  "x-api-key", "X-Api-Key", "x-goog-api-key", "X-Goog-Api-Key", "openaiApiKey", "anthropicApiKey",
+])
 const TYPED_ARRAY_PROTOTYPE = getPrototypeOf(Uint8Array.prototype)
 const TYPED_ARRAY_LENGTH = getOwnPropertyDescriptor(TYPED_ARRAY_PROTOTYPE, "length")?.get
 const TYPED_ARRAY_BUFFER = getOwnPropertyDescriptor(TYPED_ARRAY_PROTOTYPE, "buffer")?.get
@@ -564,7 +567,7 @@ const validateBinaryHooks = (value: object) => {
 }
 const OBJECT_PROTO_ACCESSOR = getOwnPropertyDescriptor(OBJECT_PROTOTYPE, "__proto__")
 
-type RedactContext = { opaque?: boolean; provider?: boolean; media?: boolean; personal?: boolean; message?: boolean }
+type RedactContext = { opaque?: boolean; provider?: boolean; media?: boolean; personal?: boolean; message?: boolean; preserveAuth?: boolean }
 type FinalState = {
   value: object
   expectedKeys: Set<PropertyKey>
@@ -874,6 +877,7 @@ export const redact = (v: unknown, hits: Hits, context: RedactContext = {}, skip
     media: ownFlag("media"),
     personal: ownFlag("personal"),
     message: ownFlag("message"),
+    preserveAuth: ownFlag("preserveAuth"),
   }
   if (typeof v === "string") return redactStringValue(v, hits, context)
   // bigint is the only primitive JSON.stringify consults a prototype for
@@ -1117,6 +1121,12 @@ export const redact = (v: unknown, hits: Hits, context: RedactContext = {}, skip
       outDescs[key] = d
       continue
     }
+    // Provider credential fields authenticate the provider, not the model's
+    // content; preserve them verbatim so provider auth keeps working.
+    if (context.preserveAuth && typeof key === "string" && setHas(PROVIDER_CREDENTIAL_FIELDS, key)) {
+      outDescs[key] = d
+      continue
+    }
     const outKey = typeof key === "string" ? redactString(key, hits, context) : key
     const opaque = context.opaque || (typeof key === "string" && provider &&
       (setHas(OPAQUE_FIELDS, key) || (type === "reasoning.encrypted" && key === "data")))
@@ -1355,6 +1365,7 @@ const verifyCommitted = (
     media: ownFlag("media"),
     personal: ownFlag("personal"),
     message: ownFlag("message"),
+    preserveAuth: ownFlag("preserveAuth"),
   }
   if (typeof value === "string") {
     if (redactStringValue(value, hits, context) !== value) {
@@ -1406,6 +1417,7 @@ const verifyCommitted = (
     const d = descs[key]
     if (!("value" in d)) throw new ErrorCtor("redact-secrets: final accessor")
     if (!d.enumerable) continue
+    if (context.preserveAuth && typeof key === "string" && setHas(PROVIDER_CREDENTIAL_FIELDS, key)) continue
     if (!verbatimKeys && typeof key === "string" && redactString(key, hits, context) !== key) {
       throw new ErrorCtor("redact-secrets: final key unredacted")
     }
@@ -1849,7 +1861,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       const originalOptionsSerializer = serializerFor(options)
       const hasToJSON = originalOptionsSerializer !== undefined
       const serialized = hasToJSON ? redact(options, new MapCtor(), { personal: personalIdentifiers }, false, finalStates, options, emittedKeys) : undefined
-      const out = redact(options, hits, { personal: personalIdentifiers }, true, finalStates, options, emittedKeys)
+      const out = redact(options, hits, { personal: personalIdentifiers, preserveAuth: true }, true, finalStates, options, emittedKeys)
       if (out !== options) {
         if (!isRecord(out)) throw new ErrorCtor("redact-secrets: options must remain an object")
         syncRecord(options, out)
@@ -1863,7 +1875,7 @@ export const scrub = (event: ContextEvent, kind = "context", personalIdentifiers
       if (hasToJSON && serializerFor(options) !== originalOptionsSerializer) throw new ErrorCtor("redact-secrets: options serializer changed")
       if (hasToJSON) replaceToJSON(options, serialized, finalStates, options, statesFor)
       trackFinal(options, hasToJSON, originalOptionsSerializer, options, hasToJSON ? { value: serialized } : undefined, optionsPrototype)
-      appendItem(verifyTargets, { value: options, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false } })
+      appendItem(verifyTargets, { value: options, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false, preserveAuth: true } })
       if (hasToJSON) appendItem(verifyTargets, { value: serialized, context: { opaque: false, provider: false, media: false, personal: personalIdentifiers, message: false } })
     }
     const fieldChecks = [["messages", messages], ["system", system], ["tools", tools], ["options", options], ["sessionID", sessionID]] as const

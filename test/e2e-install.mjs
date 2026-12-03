@@ -207,7 +207,8 @@ const runCase = async (enabled, contextMode = false, invalidOptions = false, gua
   const packDir = join(home, "pack")
   mkdirSync(packDir, { recursive: true })
   run(["pack", "--pack-destination", packDir], env, log, ["pnpm"])
-  const tarball = join(packDir, "gengwg-opencode-redact-secrets-0.1.0.tgz")
+  const { name: pkgName, version: pkgVersion } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+  const tarball = join(packDir, `${pkgName.replace(/^@/, "").replace("/", "-")}-${pkgVersion}.tgz`)
   assert.ok(existsSync(tarball), `missing ${tarball}`)
 
   const pluginDir = join(home, ".opencode", "plugins", "opencode-redact-secrets")
