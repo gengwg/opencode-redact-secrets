@@ -26,7 +26,7 @@ test("package is dependency-free and declares the tested runtime", () => {
   assert.equal(pkg.dependencies, undefined)
   assert.equal(pkg.devDependencies, undefined)
   assert.equal(pkg.engines.node, ">=24")
-  assert.equal(pkg.license, "MIT")
+  assert.equal(pkg.license, "SEE LICENSE IN LICENSE")
   assert.equal(pkg.exports["."], "./src/index.ts")
   assert.equal(pkg.publishConfig?.access, "public")
 })
