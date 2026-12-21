@@ -130,3 +130,7 @@ These helpers throw on any value they cannot safely handle; that is intentional 
 ## Security
 
 Read [SECURITY.md](SECURITY.md) for private reporting instructions and the complete response limitations.
+
+## License
+
+First-party code and documentation are available under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), a source-available license. Third-party components retain their own licenses. Earlier versions released under MIT remain under MIT.
