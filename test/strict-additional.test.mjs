@@ -192,7 +192,7 @@ const TOKENS = {
 }
 
 test("a token right after an escape is redacted", () => {
-  const before = ["\\n", "\\t", "\\r", "\\u001b[32m", "\u001b[1;32m", "\\x1b[0m", "%3D", "%20"]
+  const before = ["\\n", "\\t", "\\r", "\\u001b[32m", "\u001b[1;32m", "\\x1b[0m", "%3D", "%20", "\u001b[?25h", "\\x1b", "\\e[0m", "%253D", "=3D", "\u001b[38:5:1m"]
   for (const [id, token] of Object.entries(TOKENS))
     for (const prefix of before) {
       const out = clean(`line${prefix}${token}`)
@@ -201,7 +201,7 @@ test("a token right after an escape is redacted", () => {
 })
 
 test("every Slack, Atlassian and Linear token form is redacted", () => {
-  for (const token of ["xoxc-", "xoxd-", "xoxe-"].map((p) => p + "1234567890-abcdefXYZ").concat("xoxd-ab%2Fcd%2Bef%3D%3Dgh12", "ATCTT3" + "x".repeat(60), "lin_oauth_" + "a1B2".repeat(12)))
+  for (const token of ["xoxc-", "xoxd-", "xoxe-"].map((p) => p + "1234567890-abcdefXYZ").concat("xoxd-ab%2Fcd%2Bef%3D%3Dgh12", "xoxd-ab/cd+ef12345==", "ATCTT3" + "x".repeat(60), "lin_oauth_" + "a1B2".repeat(12)))
     assert.ok(!JSON.stringify(clean(`key=${token};`)).includes(token), token)
 })
 
