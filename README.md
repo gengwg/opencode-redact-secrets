@@ -48,7 +48,7 @@ Covered classes: private-key blocks, JWTs, AWS access key IDs (`AKIA`/`ASIA`/`AB
 
 Named gaps, by design: AWS **secret access key values** (the `AKIA` access key ID is covered, but the 40-character secret value has no distinctive pattern), connection strings with embedded passwords (for example `postgres://user:pass@host`), generic `Bearer` tokens, and `password=` assignments. These are not distinctive enough to detect without unacceptable false positives. If you need them covered, add a provider-specific gateway rule rather than relying on this plugin.
 
-An unterminated private-key `END` line with no `BEGIN` redacts everything in the string up to that line (deliberate over-redaction for a truncated key block).
+An unterminated private-key `END` line with no `BEGIN` redacts everything in the string up to that line (deliberate over-redaction for a truncated key block). In the same way, a `BEGIN` line with no `END`, even one quoted in documentation, redacts everything after it.
 
 If the model sees a placeholder, any tool call containing it is refused. This prevents a placeholder from being written over, or sent in place of, a real value the model never saw.
 

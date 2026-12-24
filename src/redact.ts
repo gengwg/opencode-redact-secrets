@@ -167,9 +167,16 @@ const weakSetHas = <T extends object>(set: WeakSet<T>, value: T): boolean => ref
 
 const JWT_SOURCE = String.raw`eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[\w\-+\/=]*`
 
-const PATTERN_LIST: ReadonlyArray<readonly [string, RegExp]> = sealPatterns([
+// The text is often JSON or terminal output, where the character before a token
+// can be the last letter of an escape: `\n`, `\u001b[32m`, a raw colour code or
+// `%3D`. A plain \b sees no boundary there.
+const TOKEN_START = String.raw`(?:\b|(?<=\\[abefnrtv0]|\\x[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|\[[?>=]?[0-9;:]*[A-Za-z]|%(?:25)*[0-9A-Fa-f]{2}|=[0-9A-F]{2}))`
+const anchorAfterEscapes = (entry: readonly [string, RegExp]) =>
+  [entry[0], new RegExpCtor(stringReplace(entry[1].source, /^\\b/, () => TOKEN_START), entry[1].flags)] as const
+
+const PATTERN_LIST: ReadonlyArray<readonly [string, RegExp]> = sealPatterns(mapArray([
   ["private-key-block", /-{2,64}BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?(?:-{2,64}|\r?\n)[\s\S]*?(?:-{2,64}END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-{2,64}|$)/gi],
-  ["private-key-block", /^[\s\S]*?-{2,64}END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-{2,64}/gi],
+  ["private-key-block", /^[\s\S]*-{2,64}END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-{2,64}/gi],
   ["json-web-token", new RegExpCtor(`(?<!eyJ)${JWT_SOURCE}`, "g")],
   ["aws-access-key-id", /\b(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{12,}/g],
   ["github-fine-grained-pat", /github_pat_\w{20,}/g],
@@ -182,16 +189,16 @@ const PATTERN_LIST: ReadonlyArray<readonly [string, RegExp]> = sealPatterns([
   ["google-oauth-client-secret", /GOCSPX-[\w-]{10,}/g],
   ["stripe-secret-key", /\b[rs]k_(?:live|test)_[A-Za-z0-9]{10,}/g],
   ["slack-webhook-url", /https:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[\w\/-]+/g],
-  ["slack-token", /xox[bpos]-[\w-]{10,}/g],
+  ["slack-token", /xoxd-[\w%+\/=-]{10,}|xox[bceops]-[\w-]{10,}/g],
   ["slack-legacy-workspace-token", /xox[ar]-(?:\d+-)?[\w-]*/g],
   ["slack-app-token", /xapp-[\w-]{10,}/g],
   ["npm-access-token", /\bnpm_[A-Za-z0-9]{30,}/g],
   ["sendgrid-api-key", /\bSG\.[\w-]{10,}\.[\w-]{10,}/g],
   ["huggingface-access-token", /\bhf_[A-Za-z0-9]{30,}/g],
   ["databricks-api-token", /\bdapi[0-9a-f]{32}(?:-\d+)?/g],
-  ["atlassian-api-token", /ATATT3[\w=-]{10,}/g],
+  ["atlassian-api-token", /AT[AC]TT3[\w=-]{10,}/g],
   ["doppler-token", /\bdp\.(?:pt|st|ct|sa|scim|audit)\.\w{10,}/g],
-  ["linear-api-key", /lin_api_[A-Za-z0-9]{20,}/g],
+  ["linear-api-key", /lin_(?:api|oauth)_[A-Za-z0-9]{20,}/g],
   ["shopify-access-token", /shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}/g],
   ["telegram-bot-token", /\b\d{8,10}:AA[\w-]{30,}/g],
   ["age-secret-key", /AGE-SECRET-KEY-1[0-9A-Z]{50,}/g],
@@ -201,7 +208,7 @@ const PATTERN_LIST: ReadonlyArray<readonly [string, RegExp]> = sealPatterns([
   ["ethereum-private-key", /\b0x[0-9a-fA-F]{64}\b/g],
   ["pypi-upload-token", /pypi-AgEIcHlwaS5vcmc[\w-]{10,}/g],
   ["digitalocean-token", /\bdo[oprs]_v1_[0-9a-f]{64}/g],
-])
+] as ReadonlyArray<readonly [string, RegExp]>, anchorAfterEscapes))
 /**
  * Informational frozen copy of the active patterns, without the global flag
  * so the frozen regexes stay callable (test/exec would otherwise throw on the
@@ -268,6 +275,7 @@ const junctionSource = (id: string, re: RegExp) => {
 const APPENDED_SECRET = sealPatterns(mapArray(JUNCTION_PATTERNS, (entry) => [entry[0], new RegExpCtor(`${junctionSource(entry[0], entry[1]).replace(/\\b/g, "")}={0,2}$`, stringReplace(entry[1].flags, "g", ""))] as const))
 const PREPENDED_SECRET = sealPatterns(mapArray(JUNCTION_PATTERNS, (entry) => [entry[0], new RegExpCtor(`^(?:${junctionSource(entry[0], entry[1]).replace(/\\b/g, "")})`, stringReplace(entry[1].flags, "g", ""))] as const))
 const hasJWTShape = (s: string) => {
+  if (!stringIncludes(s, ".eyJ")) return false
   let candidate = false
   for (let i = 0; i < s.length; i++) {
     const code = stringCharCodeAt(s, i)
@@ -283,6 +291,7 @@ const hasJWTShape = (s: string) => {
 }
 
 const hasCompleteJWTShape = (s: string) => {
+  if (!stringIncludes(s, ".eyJ")) return false
   let candidate = false
   let payload = false
   for (let i = 0; i < s.length; i++) {
