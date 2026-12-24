@@ -1,6 +1,6 @@
 {
   "name": "@gengwg/opencode-redact-secrets",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Redact secrets and optional agent-message personal identifiers before OpenCode model dispatch",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
