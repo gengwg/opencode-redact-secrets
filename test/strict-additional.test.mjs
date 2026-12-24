@@ -181,3 +181,45 @@ test("unchanged accessors become data properties rather than live getters", () =
   assert.equal(out.token, "ok")
   assert.equal(out.token, "ok")
 })
+
+const clean = (value) => redact(value, new Map())
+const TOKENS = {
+  "github-token": "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8",
+  "aws-access-key-id": "AKIA" + "ABCDEFGHIJKLMNOP",
+  "npm-access-token": "npm_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8",
+  "telegram-bot-token": "123456789:AA" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6",
+  "digitalocean-token": "dop_v1_" + "0123456789abcdef".repeat(4),
+}
+
+test("a token right after an escape is redacted", () => {
+  const before = ["\\n", "\\t", "\\r", "\\u001b[32m", "\u001b[1;32m", "\\x1b[0m", "%3D", "%20"]
+  for (const [id, token] of Object.entries(TOKENS))
+    for (const prefix of before) {
+      const out = clean(`line${prefix}${token}`)
+      assert.ok(!JSON.stringify(out).includes(token), `${id} after ${JSON.stringify(prefix)}`)
+    }
+})
+
+test("every Slack, Atlassian and Linear token form is redacted", () => {
+  for (const token of ["xoxc-", "xoxd-", "xoxe-"].map((p) => p + "1234567890-abcdefXYZ").concat("xoxd-ab%2Fcd%2Bef%3D%3Dgh12", "ATCTT3" + "x".repeat(60), "lin_oauth_" + "a1B2".repeat(12)))
+    assert.ok(!JSON.stringify(clean(`key=${token};`)).includes(token), token)
+})
+
+test("many END lines without a BEGIN converge", () => {
+  const text = Array.from({ length: 40 }, (_, i) => `k${i}.pem:-----END ` + "PRIVATE KEY-----").join("\n")
+  assert.ok(!clean(`${text}\nafter`).includes("k0.pem"))
+})
+
+test("a large image is not scanned byte by byte", () => {
+  const url = "data:image/png;base64," + "iVBORw0KGgoAAAANSUhEUg".repeat(200_000)
+  const started = performance.now()
+  clean({ type: "image", url })
+  assert.ok(performance.now() - started < 1000, `${Math.round(performance.now() - started)} ms`)
+})
+
+test("repeated key headers do not stall redaction", () => {
+  const text = ("-----BEGIN " + "PRIVATE KEY----- ").repeat(10_000)
+  const started = performance.now()
+  clean(text)
+  assert.ok(performance.now() - started < 3000, `${Math.round(performance.now() - started)} ms`)
+})
