@@ -16,7 +16,7 @@ From a package tarball (built from a source checkout with `pnpm pack`), unpack i
 
 ```sh
 mkdir -p .opencode/plugins/opencode-redact-secrets
-tar -xzf gengwg-opencode-redact-secrets-0.1.0.tgz \
+tar -xzf gengwg-opencode-redact-secrets-0.1.1.tgz \
   -C .opencode/plugins/opencode-redact-secrets --strip-components=1
 ```
 
